@@ -1,12 +1,18 @@
-div[contenteditable="true"] {
+[contenteditable="true"] {
   background: transparent;
 }
-div[contenteditable="true"]:focus {
+
+[contenteditable="true"]:focus {
   outline: none;
 }
 
 @media print {
   .noprint {
-    visibility: hidden;
+    display: none !important;
+  }
+
+  .print-expand {
+    height: auto !important;
+    overflow: visible !important;
   }
 }
