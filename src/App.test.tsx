@@ -1,0 +1,186 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import {
+  COL_ONE_KEY,
+  COL_TWO_KEY,
+  _resetStorageStateForTests,
+  backupToIndexedDb,
+} from "./lib/storage";
+
+async function clearIndexedDb(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase("scraps-backup");
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    req.onblocked = () => resolve();
+  });
+}
+
+function typeInPane(el: HTMLElement, html: string) {
+  el.innerHTML = html;
+  fireEvent.input(el);
+}
+
+describe("Scraps App", () => {
+  beforeEach(async () => {
+    window.localStorage.clear();
+    _resetStorageStateForTests();
+    await clearIndexedDb();
+  });
+
+  it("loads existing localStorage HTML untouched without overwriting on mount", () => {
+    window.localStorage.setItem(COL_ONE_KEY, "<div>existing draft</div>");
+    window.localStorage.setItem(COL_TWO_KEY, "old note<br>line 2");
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    render(<App />);
+
+    expect(screen.getByLabelText("Scratchpad").innerHTML).toBe(
+      "<div>existing draft</div>",
+    );
+    expect(screen.getByLabelText("Notes").innerHTML).toBe(
+      "old note<br>line 2",
+    );
+    expect(setItemSpy).not.toHaveBeenCalled();
+    setItemSpy.mockRestore();
+  });
+
+  it("recovers notes from IndexedDB when localStorage was wiped", async () => {
+    await backupToIndexedDb(
+      { colOne: "recovered draft", colTwo: "recovered archive" },
+      { snapshot: true, reason: "autosave" },
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Scratchpad").innerHTML).toBe(
+        "recovered draft",
+      );
+      expect(screen.getByLabelText("Notes").innerHTML).toBe(
+        "recovered archive",
+      );
+    });
+    expect(window.localStorage.getItem(COL_ONE_KEY)).toBe("recovered draft");
+    expect(window.localStorage.getItem(COL_TWO_KEY)).toBe("recovered archive");
+  });
+
+  it("does not overwrite intentionally cleared empty localStorage with IndexedDB backup", async () => {
+    await backupToIndexedDb(
+      { colOne: "old backup", colTwo: "old archive" },
+      { snapshot: true, reason: "autosave" },
+    );
+    window.localStorage.setItem(COL_ONE_KEY, "");
+    window.localStorage.setItem(COL_TWO_KEY, "");
+
+    render(<App />);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(screen.getByLabelText("Scratchpad").innerHTML).toBe("");
+    expect(screen.getByLabelText("Notes").innerHTML).toBe("");
+  });
+
+  it("persists edits and syncs updates from another tab via storage event", () => {
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+    const colTwo = screen.getByLabelText("Notes");
+
+    typeInPane(colOne, "from tab 1");
+    expect(window.localStorage.getItem(COL_ONE_KEY)).toBe("from tab 1");
+
+    // Simulate another tab updating localStorage.
+    window.localStorage.setItem(COL_ONE_KEY, "updated in tab 2");
+    window.localStorage.setItem(COL_TWO_KEY, "archive from tab 2");
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: COL_ONE_KEY,
+        newValue: "updated in tab 2",
+      }),
+    );
+
+    expect(colOne.innerHTML).toBe("updated in tab 2");
+    expect(colTwo.innerHTML).toBe("archive from tab 2");
+  });
+
+  it("handles keyboard shortcuts without stuck Control modifier bug", () => {
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+    const colTwo = screen.getByLabelText("Notes");
+
+    typeInPane(colOne, "first note");
+
+    // Simulate pressing Control and switching away (no keyup), then pressing plain Enter.
+    fireEvent.keyDown(document, { key: "Control", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "Enter", ctrlKey: false });
+    expect(colOne.innerHTML).toBe("first note");
+    expect(colTwo.innerHTML).toBe("");
+
+    // Real Ctrl+Enter inserts colOne into colTwo cleanly (no 'null' artifact).
+    fireEvent.keyDown(document, { key: "Enter", ctrlKey: true });
+    expect(colOne.innerHTML).toBe("");
+    expect(colTwo.innerHTML).toBe("first note");
+
+    // Real Ctrl+' appends colOne to bottom of colTwo.
+    typeInPane(colOne, "second note");
+    fireEvent.keyDown(document, { key: "'", ctrlKey: true });
+    expect(colOne.innerHTML).toBe("");
+    expect(colTwo.innerHTML).toBe("first note<br>second note");
+
+    // Real Ctrl+\ toggles Collapse / Expand.
+    expect(screen.getByRole("button", { name: /collapse/i })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "\\", ctrlKey: true });
+    expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
+  });
+
+  it("shows a storage warning instead of crashing when localStorage throws", () => {
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Quota exceeded", "QuotaExceededError");
+      });
+
+    typeInPane(colOne, "unsavable note");
+
+    expect(screen.getByRole("status")).toHaveTextContent(/storage unavailable/i);
+    expect(colOne.innerHTML).toBe("unsavable note");
+    spy.mockRestore();
+  });
+
+  it("displays shortcuts on Ctrl+/ without clobbering empty localStorage", () => {
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+
+    fireEvent.keyDown(document, { key: "/", ctrlKey: true });
+
+    expect(colOne.innerHTML).toContain("Shortcuts");
+    expect(colOne.innerHTML).toContain("control enter");
+    expect(window.localStorage.getItem(COL_ONE_KEY)).toBeNull();
+  });
+
+  it("renders recovery fallback in ErrorBoundary without deleting saved notes", () => {
+    window.localStorage.setItem(COL_ONE_KEY, "precious note");
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    function Boom(): never {
+      throw new Error("boom");
+    }
+
+    render(
+      <ErrorBoundary>
+        <Boom />
+      </ErrorBoundary>,
+    );
+
+    expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /copy saved notes/i }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem(COL_ONE_KEY)).toBe("precious note");
+    consoleSpy.mockRestore();
+  });
+});
