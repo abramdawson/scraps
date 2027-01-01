@@ -66,6 +66,13 @@ test.describe("Scraps E2E", () => {
     await page.keyboard.press("Control+\\");
     await expect(colTwo).toBeVisible();
     await expect(page.getByRole("button", { name: /collapse/i })).toBeVisible();
+
+    // Also works with Meta (Cmd) modifier.
+    await colOne.click();
+    await page.keyboard.type("meta entry");
+    await page.keyboard.press("Meta+Enter");
+    await expect(colOne).toHaveText("");
+    await expect(colTwo).toContainText("meta entry");
   });
 
   test("syncs edits across two open tabs in real time", async ({ context }) => {

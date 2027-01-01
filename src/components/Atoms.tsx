@@ -1,13 +1,15 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 interface ShortcutProps {
+  modifier: string;
   children: ReactNode;
 }
 
-export function Shortcut({ children }: ShortcutProps) {
+export function Shortcut({ modifier, children }: ShortcutProps) {
   return (
     <span className="font-mono ml-1 px-1 border border-gray-700 bg-gray-800 text-white rounded-sm leading-[14px]">
-      ctrl<span className="pl-1">{children}</span>
+      {modifier}
+      <span className="pl-1">{children}</span>
     </span>
   );
 }

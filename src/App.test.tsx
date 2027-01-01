@@ -139,6 +139,37 @@ describe("Scraps App", () => {
     expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
   });
 
+  it("supports Cmd (metaKey) shortcuts and displays ⌘ on macOS", () => {
+    const platformSpy = vi
+      .spyOn(navigator, "platform", "get")
+      .mockReturnValue("MacIntel");
+
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+    const colTwo = screen.getByLabelText("Notes");
+
+    expect(
+      screen.getByRole("button", { name: /shortcuts/i }),
+    ).toHaveTextContent("⌘/");
+
+    typeInPane(colOne, "cmd note");
+    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
+    expect(colOne.innerHTML).toBe("");
+    expect(colTwo.innerHTML).toBe("cmd note");
+
+    typeInPane(colOne, "appended via cmd");
+    fireEvent.keyDown(document, { key: "'", metaKey: true });
+    expect(colTwo.innerHTML).toBe("cmd note<br>appended via cmd");
+
+    fireEvent.keyDown(document, { key: "\\", metaKey: true });
+    expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "/", metaKey: true });
+    expect(colOne.innerHTML).toContain("cmd enter");
+
+    platformSpy.mockRestore();
+  });
+
   it("shows a storage warning instead of crashing when localStorage throws", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");

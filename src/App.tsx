@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import { Button, Shortcut } from "./components/Atoms";
 import { EditorPane } from "./components/EditorPane";
+import { isMacPlatform } from "./lib/platform";
 import { isBlankHtml } from "./lib/sanitize";
 import {
   backupToIndexedDb,
@@ -18,16 +19,21 @@ import {
   writeColumns,
 } from "./lib/storage";
 
-const SHORTCUTS_HTML = [
-  "Shortcuts",
-  "- Insert (add on top)........<b>control enter</b>",
-  "- Append (add on bottom).....<b>control '</b>",
-  "- Expand/collapse............<b>control \\</b>",
-  "- Switch columns.............<b>tab, shift tab</b>",
-].join("<br/>");
+function buildShortcutsHtml(isMac: boolean): string {
+  const mod = isMac ? "cmd" : "control";
+  return [
+    "Shortcuts",
+    `- Insert (add on top)........<b>${mod} enter</b>`,
+    `- Append (add on bottom).....<b>${mod} '</b>`,
+    `- Expand/collapse............<b>${mod} \\</b>`,
+    "- Switch columns.............<b>tab, shift tab</b>",
+  ].join("<br/>");
+}
 
 export default function App() {
   const [initial] = useState(() => readInitialColumns());
+  const [isMac] = useState(() => isMacPlatform());
+  const modifierLabel = isMac ? "⌘" : "ctrl";
 
   const [columns, setColumns] = useState<ColumnsState>(() => ({
     colOne: initial.colOne,
@@ -127,12 +133,12 @@ export default function App() {
       : `${current.colOne}<br/><br/>`;
     const next: ColumnsState = {
       ...current,
-      colOne: `${prefix}${SHORTCUTS_HTML}`,
+      colOne: `${prefix}${buildShortcutsHtml(isMac)}`,
     };
     columnsRef.current = next;
     setColumns(next);
     focusColOne();
-  }, [focusColOne]);
+  }, [focusColOne, isMac]);
 
   const insertCol = useCallback(() => {
     hasUserEditedRef.current = true;
@@ -177,10 +183,12 @@ export default function App() {
     focusColOne();
   }, [focusColOne]);
 
-  // Reliable keyboard shortcuts using live event.ctrlKey (no stuck modifier state).
+  // Reliable keyboard shortcuts accepting both Cmd (metaKey) and Ctrl (ctrlKey).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+        return;
+      }
 
       switch (event.key) {
         case "Enter":
@@ -217,13 +225,13 @@ export default function App() {
       <div className="order-2 sm:order-1 shrink-0 w-full flex bg-gray-900 shadow-inner h-8 print:hidden">
         <div className="flex flex-1 justify-start h-full">
           <Button hidden={!colOneEmpty} onClick={displayShortcuts}>
-            Shortcuts <Shortcut>/</Shortcut>
+            Shortcuts <Shortcut modifier={modifierLabel}>/</Shortcut>
           </Button>
           <Button hidden={colOneEmpty} onClick={insertCol}>
-            Insert <Shortcut>&#x21b2;</Shortcut>
+            Insert <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
           </Button>
           <Button hidden={colOneEmpty} onClick={appendCol}>
-            Append <Shortcut>&apos;</Shortcut>
+            Append <Shortcut modifier={modifierLabel}>&apos;</Shortcut>
           </Button>
         </div>
 
@@ -238,7 +246,8 @@ export default function App() {
 
         <div className="flex justify-end h-full">
           <Button onClick={toggleFullScreen}>
-            {fullScreen ? "Expand" : "Collapse"} <Shortcut>\</Shortcut>
+            {fullScreen ? "Expand" : "Collapse"}{" "}
+            <Shortcut modifier={modifierLabel}>\</Shortcut>
           </Button>
         </div>
       </div>
