@@ -11,13 +11,17 @@ Requires Node 22+ (`.nvmrc`).
 ```sh
 npm install
 npm run dev       # local dev server
-npm test          # run unit/integration tests
+npm run lint      # Biome lint + format check
+npm run format    # Biome auto-fix + format
 npm run typecheck # TypeScript check
-npm run build     # typecheck + production bundle -> build/
+npm test          # unit + integration tests (Vitest)
+npm run test:e2e  # browser smoke tests (Playwright Chromium)
+npm run build     # typecheck + production bundle + sw.js -> build/
 ```
 
-## Storage
+## Durability
 
 - Notes persist in `localStorage` under `colOne` and `colTwo` (HTML strings) for full backward compatibility with existing data.
 - Edits are mirrored to IndexedDB (`scraps-backup`) with rolling snapshots and automatic recovery if `localStorage` is wiped while IndexedDB remains intact.
-- Open tabs stay in sync via the `storage` event so background tabs cannot overwrite newer edits.
+- Open tabs stay in sync via the `storage` and `visibilitychange` events so background tabs cannot overwrite newer edits.
+- A generated Service Worker (`sw.js`) precaches the app shell for offline use and PWA installs (which also avoids Safari/iOS 7-day storage eviction).
