@@ -13,10 +13,19 @@ const BLOCKED_TAGS = new Set([
   "TEMPLATE",
 ]);
 
-const URL_ATTRS = new Set(["href", "src", "xlink:href", "action", "formaction"]);
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "xlink:href",
+  "action",
+  "formaction",
+]);
 
 function isSafeUrl(value: string): boolean {
-  const normalized = value.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  const normalized = Array.from(value)
+    .filter((ch) => ch.charCodeAt(0) > 0x20)
+    .join("")
+    .toLowerCase();
   if (
     normalized.startsWith("http://") ||
     normalized.startsWith("https://") ||

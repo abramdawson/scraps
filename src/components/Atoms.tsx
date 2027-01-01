@@ -17,7 +17,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
-export function Button({ hidden, className = "", children, ...props }: ButtonProps) {
+export function Button({
+  hidden,
+  className = "",
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type="button"

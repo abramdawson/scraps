@@ -5,14 +5,3 @@
 [contenteditable="true"]:focus {
   outline: none;
 }
-
-@media print {
-  .noprint {
-    display: none !important;
-  }
-
-  .print-expand {
-    height: auto !important;
-    overflow: visible !important;
-  }
-}

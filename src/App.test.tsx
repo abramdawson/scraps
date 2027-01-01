@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import {
-  COL_ONE_KEY,
-  COL_TWO_KEY,
   _resetStorageStateForTests,
   backupToIndexedDb,
+  COL_ONE_KEY,
+  COL_TWO_KEY,
 } from "./lib/storage";
 
 async function clearIndexedDb(): Promise<void> {
@@ -16,6 +16,10 @@ async function clearIndexedDb(): Promise<void> {
     req.onerror = () => resolve();
     req.onblocked = () => resolve();
   });
+}
+
+function Boom(): never {
+  throw new Error("boom");
 }
 
 function typeInPane(el: HTMLElement, html: string) {
@@ -40,9 +44,7 @@ describe("Scraps App", () => {
     expect(screen.getByLabelText("Scratchpad").innerHTML).toBe(
       "<div>existing draft</div>",
     );
-    expect(screen.getByLabelText("Notes").innerHTML).toBe(
-      "old note<br>line 2",
-    );
+    expect(screen.getByLabelText("Notes").innerHTML).toBe("old note<br>line 2");
     expect(setItemSpy).not.toHaveBeenCalled();
     setItemSpy.mockRestore();
   });
@@ -130,7 +132,9 @@ describe("Scraps App", () => {
     expect(colTwo.innerHTML).toBe("first note<br>second note");
 
     // Real Ctrl+\ toggles Collapse / Expand.
-    expect(screen.getByRole("button", { name: /collapse/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /collapse/i }),
+    ).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "\\", ctrlKey: true });
     expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
   });
@@ -146,7 +150,9 @@ describe("Scraps App", () => {
 
     typeInPane(colOne, "unsavable note");
 
-    expect(screen.getByRole("status")).toHaveTextContent(/storage unavailable/i);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /storage unavailable/i,
+    );
     expect(colOne.innerHTML).toBe("unsavable note");
     spy.mockRestore();
   });
@@ -165,10 +171,6 @@ describe("Scraps App", () => {
   it("renders recovery fallback in ErrorBoundary without deleting saved notes", () => {
     window.localStorage.setItem(COL_ONE_KEY, "precious note");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    function Boom(): never {
-      throw new Error("boom");
-    }
 
     render(
       <ErrorBoundary>

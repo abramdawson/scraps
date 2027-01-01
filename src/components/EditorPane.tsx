@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { sanitizeHtml } from "../lib/sanitize";
 
 interface EditorPaneProps {
@@ -54,6 +54,7 @@ export function EditorPane({
   };
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: contentEditable preserves existing rich HTML notes
     <div
       ref={elRef}
       id={id}

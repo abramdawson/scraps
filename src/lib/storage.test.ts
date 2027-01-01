@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  COL_ONE_KEY,
-  COL_TWO_KEY,
   _resetStorageStateForTests,
   backupToIndexedDb,
+  COL_ONE_KEY,
+  COL_TWO_KEY,
   combineForAppend,
   combineForInsert,
   listBackupSnapshots,
@@ -53,7 +53,9 @@ describe("storage helpers", () => {
 
   it("combines columns cleanly without introducing 'null'", () => {
     expect(combineForInsert("new", "")).toBe("new");
-    expect(combineForInsert("new", "old")).toBe("new<br/><br/>---<br/><br/>old");
+    expect(combineForInsert("new", "old")).toBe(
+      "new<br/><br/>---<br/><br/>old",
+    );
     expect(combineForInsert("", "old")).toBe("---<br/><br/>old");
     expect(combineForInsert("", "")).toBe("---");
 

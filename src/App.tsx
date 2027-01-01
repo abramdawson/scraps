@@ -4,9 +4,10 @@ import { Button, Shortcut } from "./components/Atoms";
 import { EditorPane } from "./components/EditorPane";
 import { isBlankHtml } from "./lib/sanitize";
 import {
+  backupToIndexedDb,
   COL_ONE_KEY,
   COL_TWO_KEY,
-  backupToIndexedDb,
+  type ColumnsState,
   combineForAppend,
   combineForInsert,
   readIndexedDbBackup,
@@ -15,7 +16,6 @@ import {
   subscribeToExternalStorage,
   writeColumn,
   writeColumns,
-  type ColumnsState,
 } from "./lib/storage";
 
 const SHORTCUTS_HTML = [
@@ -27,14 +27,11 @@ const SHORTCUTS_HTML = [
 ].join("<br/>");
 
 export default function App() {
-  const initialRef = useRef<ReturnType<typeof readInitialColumns> | null>(null);
-  if (initialRef.current === null) {
-    initialRef.current = readInitialColumns();
-  }
+  const [initial] = useState(() => readInitialColumns());
 
   const [columns, setColumns] = useState<ColumnsState>(() => ({
-    colOne: initialRef.current!.colOne,
-    colTwo: initialRef.current!.colTwo,
+    colOne: initial.colOne,
+    colTwo: initial.colTwo,
   }));
   const [fullScreen, setFullScreen] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
@@ -59,7 +56,6 @@ export default function App() {
     focusColOne();
     void requestPersistentStorage();
 
-    const initial = initialRef.current!;
     if (initial.localStorageMissing) {
       let cancelled = false;
       void readIndexedDbBackup().then((backup) => {
@@ -81,7 +77,7 @@ export default function App() {
       );
     }
     return undefined;
-  }, [focusColOne, updateStorageWarning]);
+  }, [focusColOne, initial, updateStorageWarning]);
 
   // Keep open tabs in sync so stale tabs cannot overwrite newer edits.
   useEffect(() => {
@@ -126,7 +122,9 @@ export default function App() {
 
   const displayShortcuts = useCallback(() => {
     const current = columnsRef.current;
-    const prefix = isBlankHtml(current.colOne) ? "" : `${current.colOne}<br/><br/>`;
+    const prefix = isBlankHtml(current.colOne)
+      ? ""
+      : `${current.colOne}<br/><br/>`;
     const next: ColumnsState = {
       ...current,
       colOne: `${prefix}${SHORTCUTS_HTML}`,
@@ -215,8 +213,8 @@ export default function App() {
   const colOneEmpty = isBlankHtml(columns.colOne);
 
   return (
-    <div className="flex flex-col h-dvh print-expand">
-      <div className="order-2 sm:order-1 shrink-0 w-full flex items-center bg-gray-900 shadow-inner h-8 noprint">
+    <div className="flex flex-col h-dvh print:h-auto print:overflow-visible">
+      <div className="order-2 sm:order-1 shrink-0 w-full flex items-center bg-gray-900 shadow-inner h-8 print:hidden">
         <div className="flex-1 flex justify-start">
           <Button hidden={!colOneEmpty} onClick={displayShortcuts}>
             Shortcuts <Shortcut>/</Shortcut>
@@ -248,20 +246,20 @@ export default function App() {
       <div
         className={`order-1 sm:order-2 flex-1 min-h-0 grid ${
           fullScreen ? "grid-cols-1" : "grid-cols-2"
-        } bg-gray-300/25 divide-x divide-gray-400 print-expand`}
+        } bg-gray-300/25 divide-x divide-gray-400 print:h-auto print:overflow-visible`}
       >
-        <div className="min-h-0 h-full text-black print-expand">
+        <div className="min-h-0 h-full text-black print:h-auto print:overflow-visible">
           <EditorPane
             id="colOne"
             ariaLabel="Scratchpad"
             paneRef={colOneRef}
             html={columns.colOne}
             onChange={handleColOneChange}
-            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print-expand"
+            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print:h-auto print:overflow-visible"
           />
         </div>
         <div
-          className={`min-h-0 h-full text-black print-expand ${
+          className={`min-h-0 h-full text-black print:h-auto print:overflow-visible ${
             fullScreen ? "hidden" : ""
           }`}
         >
@@ -271,7 +269,7 @@ export default function App() {
             paneRef={colTwoRef}
             html={columns.colTwo}
             onChange={handleColTwoChange}
-            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print-expand"
+            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print:h-auto print:overflow-visible"
           />
         </div>
       </div>
