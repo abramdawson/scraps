@@ -7,6 +7,7 @@ import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { isMacPlatform } from "./lib/platform";
 import { isBlankHtml } from "./lib/sanitize";
 import {
+  getFontFamily,
   readSettings,
   type ScrapsSettings,
   subscribeToExternalSettings,
@@ -203,12 +204,33 @@ export default function App() {
     });
   }, [focusColOne]);
 
+  const toggleSettingsDialog = useCallback(() => {
+    setActiveDialog((prev) => {
+      if (prev === "settings") {
+        focusColOne();
+        return null;
+      }
+      return "settings";
+    });
+  }, [focusColOne]);
+
   // Reliable keyboard shortcuts accepting both Cmd (metaKey) and Ctrl (ctrlKey).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) {
         return;
       }
+
+      if (
+        event.shiftKey &&
+        (event.code === "Comma" || event.key === "<" || event.key === ",")
+      ) {
+        event.preventDefault();
+        toggleSettingsDialog();
+        return;
+      }
+
+      if (event.shiftKey) return;
 
       if (event.key === "/") {
         event.preventDefault();
@@ -236,18 +258,22 @@ export default function App() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [commitCol, toggleFullScreen, toggleShortcutsDialog]);
+  }, [
+    commitCol,
+    toggleFullScreen,
+    toggleSettingsDialog,
+    toggleShortcutsDialog,
+  ]);
 
   const colOneEmpty = isBlankHtml(columns.colOne);
-  const commitLabel =
-    settings.commitPlacement === "insert" ? "Insert" : "Append";
+  const editorFontStyle = { fontFamily: getFontFamily(settings.font) };
 
   return (
     <div className="flex flex-col h-dvh print:h-auto print:overflow-visible">
       <div className="order-2 sm:order-1 shrink-0 w-full flex bg-gray-900 shadow-inner h-8 print:hidden">
         <div className="flex flex-1 justify-start h-full">
           <Button hidden={colOneEmpty} onClick={commitCol}>
-            {commitLabel} <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
+            Insert <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
           </Button>
         </div>
 
@@ -264,7 +290,9 @@ export default function App() {
           <Button onClick={toggleShortcutsDialog}>
             Shortcuts <Shortcut modifier={modifierLabel}>/</Shortcut>
           </Button>
-          <Button onClick={() => setActiveDialog("settings")}>Settings</Button>
+          <Button onClick={toggleSettingsDialog}>
+            Settings <Shortcut modifier={modifierLabel}>⇧,</Shortcut>
+          </Button>
           <Button onClick={toggleFullScreen}>
             {fullScreen ? "Expand" : "Collapse"}{" "}
             <Shortcut modifier={modifierLabel}>\</Shortcut>
@@ -284,7 +312,8 @@ export default function App() {
             paneRef={colOneRef}
             html={columns.colOne}
             onChange={handleColOneChange}
-            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal font-mono outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
+            style={editorFontStyle}
+            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
           />
         </div>
         <div
@@ -298,7 +327,8 @@ export default function App() {
             paneRef={colTwoRef}
             html={columns.colTwo}
             onChange={handleColTwoChange}
-            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal font-mono outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
+            style={editorFontStyle}
+            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
           />
         </div>
       </div>

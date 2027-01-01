@@ -54,9 +54,9 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative z-10 w-full ${maxWidthClass} rounded-xl border border-gray-200 bg-gray-50 shadow-xl text-gray-900`}
+        className={`relative z-10 w-full ${maxWidthClass} rounded-xl border border-gray-200 bg-white shadow-xl text-gray-900`}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 bg-white rounded-t-xl">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
           <h2 id={titleId} className="text-sm font-semibold text-gray-900">
             {title}
           </h2>
@@ -83,10 +83,12 @@ export function Dialog({
           </button>
         </div>
 
-        <div className="p-4">{children}</div>
+        <div className="px-5 py-2">{children}</div>
 
         {footer && (
-          <div className="px-5 pb-4 pt-0 text-xs text-gray-500">{footer}</div>
+          <div className="px-5 py-3 border-t border-gray-100 text-xs text-gray-500">
+            {footer}
+          </div>
         )}
       </div>
     </div>

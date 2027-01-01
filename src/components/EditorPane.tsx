@@ -1,4 +1,9 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { sanitizeHtml } from "../lib/sanitize";
 
 interface EditorPaneProps {
@@ -7,6 +12,7 @@ interface EditorPaneProps {
   html: string;
   onChange: (nextHtml: string) => void;
   className?: string;
+  style?: CSSProperties;
   paneRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -20,6 +26,7 @@ export function EditorPane({
   html,
   onChange,
   className,
+  style,
   paneRef,
 }: EditorPaneProps) {
   const internalRef = useRef<HTMLDivElement | null>(null);
@@ -66,6 +73,7 @@ export function EditorPane({
       spellCheck
       tabIndex={0}
       className={className}
+      style={style}
       onInput={(event) => {
         if (isComposingRef.current) return;
         emitChange(event.currentTarget);

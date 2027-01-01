@@ -10,7 +10,7 @@ interface ShortcutsDialogProps {
 
 function KeyCap({ children }: { children: string }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded border border-gray-200 bg-gray-50 font-mono text-[11px] font-medium text-gray-700 shadow-2xs">
+    <kbd className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded border border-gray-200 bg-white font-mono text-[11px] font-medium text-gray-700 shadow-2xs">
       {children}
     </kbd>
   );
@@ -25,10 +25,10 @@ export function ShortcutsDialog({
   const isInsert = commitPlacement === "insert";
   const rows = [
     {
-      label: isInsert ? "Insert note" : "Append note",
+      label: "Insert note",
       description: isInsert
-        ? "Add scratchpad to the top of notes"
-        : "Add scratchpad to the bottom of notes",
+        ? "Insert scratchpad at the top of the right column"
+        : "Insert scratchpad at the bottom of the right column",
       keys: [modifierLabel, "↵"],
     },
     {
@@ -37,9 +37,19 @@ export function ShortcutsDialog({
       keys: [modifierLabel, "\\"],
     },
     {
-      label: "Switch columns",
-      description: "Move focus between left and right panes",
-      keys: ["Tab", "⇧ Tab"],
+      label: "Focus right column",
+      description: "Move cursor to the right column",
+      keys: ["Tab"],
+    },
+    {
+      label: "Focus left column",
+      description: "Move cursor to the left column",
+      keys: ["⇧", "Tab"],
+    },
+    {
+      label: "Settings",
+      description: "Open or close settings",
+      keys: [modifierLabel, "⇧", ","],
     },
     {
       label: "Keyboard shortcuts",
@@ -55,11 +65,11 @@ export function ShortcutsDialog({
       onClose={onClose}
       maxWidthClass="max-w-md"
     >
-      <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
+      <div className="divide-y divide-gray-100">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex items-center justify-between gap-4 px-4 py-3"
+            className="flex items-center justify-between gap-4 py-3"
           >
             <div className="min-w-0">
               <div className="text-[13px] font-medium leading-5 text-gray-900">

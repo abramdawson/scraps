@@ -57,21 +57,27 @@ test.describe("Scraps E2E", () => {
       /second entry[\s\S]*---[\s\S]*first entry/,
     );
 
-    // Switch to Append (chronological) in Settings dialog.
-    await page.getByRole("button", { name: /^settings$/i }).click();
+    // Open Settings via Cmd+Shift+, and switch insert order + font.
+    await page.keyboard.press("Meta+Shift+Comma");
     const settingsDialog = page.getByRole("dialog", { name: /settings/i });
     await expect(settingsDialog).toBeVisible();
     await expect(settingsDialog).toContainText(/local storage only/i);
+    await expect(settingsDialog).toHaveCSS(
+      "background-color",
+      "rgb(255, 255, 255)",
+    );
 
-    await page.getByLabel(/note order/i).selectOption("append");
+    await page.getByLabel(/insert order/i).selectOption("append");
+    await page.getByLabel(/^font$/i).selectOption("serif");
     await page.keyboard.press("Escape");
     await expect(settingsDialog).toBeHidden();
 
-    // Reload to verify the setting persisted in localStorage.
+    // Reload to verify both settings persisted in localStorage.
     await page.reload();
+    await expect(colOne).toHaveCSS("font-family", /Georgia/);
     await colOne.click();
     await page.keyboard.type("third entry");
-    await expect(page.getByRole("button", { name: /append/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /insert/i })).toBeVisible();
     await page.keyboard.press("Meta+Enter");
 
     const notesText = await colTwo.innerText();
@@ -100,6 +106,9 @@ test.describe("Scraps E2E", () => {
     const dialog = page.getByRole("dialog", { name: /keyboard shortcuts/i });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(/insert note/i);
+    await expect(dialog).toContainText(/focus right column/i);
+    await expect(dialog).toContainText(/focus left column/i);
+    await expect(dialog).toContainText(/settings/i);
     await expect(colOne).toHaveText("");
 
     await page.keyboard.press("Escape");
@@ -223,7 +232,7 @@ test.describe("Scraps E2E", () => {
     // Insert button only appears when colOne has text; Shortcuts and Settings are always visible.
     const insertBtn = page.getByRole("button", { name: /insert/i });
     const shortcutsBtn = page.getByRole("button", { name: /shortcuts/i });
-    const settingsBtn = page.getByRole("button", { name: /^settings$/i });
+    const settingsBtn = page.getByRole("button", { name: /settings/i });
     await expect(insertBtn).toBeHidden();
     await expect(shortcutsBtn).toBeVisible();
     await expect(settingsBtn).toBeVisible();

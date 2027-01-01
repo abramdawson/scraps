@@ -139,7 +139,7 @@ describe("Scraps App", () => {
     expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
   });
 
-  it("lets users switch to append (chronological) in Settings and persists to localStorage", () => {
+  it("lets users change insert order and font in Settings via Cmd+Shift+, and persists to localStorage", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
     const colTwo = screen.getByLabelText("Notes");
@@ -148,33 +148,49 @@ describe("Scraps App", () => {
     fireEvent.keyDown(document, { key: "Enter", metaKey: true });
     expect(colTwo.innerHTML).toBe("first note");
 
-    // Open Settings dialog.
-    fireEvent.click(screen.getByRole("button", { name: /^settings$/i }));
+    // Open Settings dialog with Cmd+Shift+, (browsers report key "<" + code "Comma").
+    fireEvent.keyDown(document, {
+      key: "<",
+      code: "Comma",
+      metaKey: true,
+      shiftKey: true,
+    });
     const dialog = screen.getByRole("dialog", { name: /settings/i });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/local storage only/i);
+    expect(dialog).toHaveTextContent(/inserted notes/i);
 
-    const select = screen.getByLabelText(/note order/i);
-    expect(select).toHaveValue("insert");
+    const orderSelect = screen.getByLabelText(/insert order/i);
+    const fontSelect = screen.getByLabelText(/^font$/i);
+    expect(orderSelect).toHaveValue("insert");
+    expect(fontSelect).toHaveValue("monospace");
 
-    fireEvent.change(select, { target: { value: "append" } });
-    expect(select).toHaveValue("append");
+    fireEvent.change(orderSelect, { target: { value: "append" } });
+    fireEvent.change(fontSelect, { target: { value: "comic" } });
+
     expect(window.localStorage.getItem(SETTINGS_KEY)).toBe(
-      JSON.stringify({ commitPlacement: "append" }),
+      JSON.stringify({ commitPlacement: "append", font: "comic" }),
     );
+    expect(colOne.style.fontFamily).toContain("Comic Sans");
+    expect(colTwo.style.fontFamily).toContain("Comic Sans");
 
-    // Close dialog with Escape.
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Toggle closed via Cmd+Shift+,.
+    fireEvent.keyDown(document, {
+      key: "<",
+      code: "Comma",
+      metaKey: true,
+      shiftKey: true,
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // Now button reads Append and Cmd+Enter appends to the bottom.
+    // Now Cmd+Enter appends to the bottom while button stays consistent ("Insert").
     typeInPane(colOne, "second note");
-    expect(screen.getByRole("button", { name: /append/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /insert/i })).toBeVisible();
     fireEvent.keyDown(document, { key: "Enter", metaKey: true });
     expect(colTwo.innerHTML).toBe("first note<br>second note");
   });
 
-  it("opens Shortcuts in a dialog modal instead of inserting text, and shows ⌘ on macOS", () => {
+  it("opens Shortcuts in a dialog modal with separate column focus rows and ⌘ on macOS", () => {
     const platformSpy = vi
       .spyOn(navigator, "platform", "get")
       .mockReturnValue("MacIntel");
@@ -185,12 +201,18 @@ describe("Scraps App", () => {
     expect(
       screen.getByRole("button", { name: /shortcuts/i }),
     ).toHaveTextContent("⌘/");
+    expect(screen.getByRole("button", { name: /settings/i })).toHaveTextContent(
+      "⌘⇧,",
+    );
 
     fireEvent.keyDown(document, { key: "/", metaKey: true });
 
     const dialog = screen.getByRole("dialog", { name: /keyboard shortcuts/i });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/insert note/i);
+    expect(dialog).toHaveTextContent(/focus right column/i);
+    expect(dialog).toHaveTextContent(/focus left column/i);
+    expect(dialog).toHaveTextContent(/settings/i);
     expect(colOne.innerHTML).toBe("");
     expect(window.localStorage.getItem(COL_ONE_KEY)).toBeNull();
 
