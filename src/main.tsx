@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { registerOfflineServiceWorker } from "./lib/sw";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {
@@ -16,3 +17,5 @@ createRoot(rootEl).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+registerOfflineServiceWorker();
