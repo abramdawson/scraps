@@ -2,8 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import { Button, Shortcut } from "./components/Atoms";
 import { EditorPane } from "./components/EditorPane";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { isMacPlatform } from "./lib/platform";
 import { isBlankHtml } from "./lib/sanitize";
+import {
+  readSettings,
+  type ScrapsSettings,
+  subscribeToExternalSettings,
+  writeSettings,
+} from "./lib/settings";
 import {
   backupToIndexedDb,
   COL_ONE_KEY,
@@ -19,16 +27,7 @@ import {
   writeColumns,
 } from "./lib/storage";
 
-function buildShortcutsHtml(isMac: boolean): string {
-  const mod = isMac ? "cmd" : "control";
-  return [
-    "Shortcuts",
-    `- Insert (add on top)........<b>${mod} enter</b>`,
-    `- Append (add on bottom).....<b>${mod} '</b>`,
-    `- Expand/collapse............<b>${mod} \\</b>`,
-    "- Switch columns.............<b>tab, shift tab</b>",
-  ].join("<br/>");
-}
+type ActiveDialog = "settings" | "shortcuts" | null;
 
 export default function App() {
   const [initial] = useState(() => readInitialColumns());
@@ -39,14 +38,22 @@ export default function App() {
     colOne: initial.colOne,
     colTwo: initial.colTwo,
   }));
+  const [settings, setSettings] = useState<ScrapsSettings>(() =>
+    readSettings(),
+  );
   const [fullScreen, setFullScreen] = useState(false);
+  const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [storageWarning, setStorageWarning] = useState(false);
 
   const columnsRef = useRef<ColumnsState>(columns);
+  const settingsRef = useRef<ScrapsSettings>(settings);
+  const activeDialogRef = useRef<ActiveDialog>(activeDialog);
   const storageWarningRef = useRef(false);
   const hasUserEditedRef = useRef(false);
   const colOneRef = useRef<HTMLDivElement | null>(null);
   const colTwoRef = useRef<HTMLDivElement | null>(null);
+
+  activeDialogRef.current = activeDialog;
 
   const updateStorageWarning = useCallback((hasError: boolean) => {
     storageWarningRef.current = hasError;
@@ -56,6 +63,11 @@ export default function App() {
   const focusColOne = useCallback(() => {
     colOneRef.current?.focus();
   }, []);
+
+  const closeDialog = useCallback(() => {
+    setActiveDialog(null);
+    focusColOne();
+  }, [focusColOne]);
 
   // Focus first pane on mount and request persistent storage.
   useEffect(() => {
@@ -85,9 +97,9 @@ export default function App() {
     return undefined;
   }, [focusColOne, initial, updateStorageWarning]);
 
-  // Keep open tabs in sync so stale tabs cannot overwrite newer edits.
+  // Keep notes and settings in sync across open tabs.
   useEffect(() => {
-    return subscribeToExternalStorage((synced) => {
+    const unsubscribeColumns = subscribeToExternalStorage((synced) => {
       if (storageWarningRef.current) return;
       if (
         synced.colOne === columnsRef.current.colOne &&
@@ -98,6 +110,16 @@ export default function App() {
       columnsRef.current = synced;
       setColumns(synced);
     });
+
+    const unsubscribeSettings = subscribeToExternalSettings((synced) => {
+      settingsRef.current = synced;
+      setSettings(synced);
+    });
+
+    return () => {
+      unsubscribeColumns();
+      unsubscribeSettings();
+    };
   }, []);
 
   const handleColOneChange = useCallback(
@@ -126,54 +148,42 @@ export default function App() {
     [updateStorageWarning],
   );
 
-  const displayShortcuts = useCallback(() => {
-    const current = columnsRef.current;
-    const prefix = isBlankHtml(current.colOne)
-      ? ""
-      : `${current.colOne}<br/><br/>`;
-    const next: ColumnsState = {
-      ...current,
-      colOne: `${prefix}${buildShortcutsHtml(isMac)}`,
-    };
-    columnsRef.current = next;
-    setColumns(next);
-    focusColOne();
-  }, [focusColOne, isMac]);
+  const handleSettingsChange = useCallback(
+    (next: ScrapsSettings) => {
+      settingsRef.current = next;
+      setSettings(next);
+      const ok = writeSettings(next);
+      if (!ok) {
+        updateStorageWarning(true);
+      }
+    },
+    [updateStorageWarning],
+  );
 
-  const insertCol = useCallback(() => {
+  const commitCol = useCallback(() => {
     hasUserEditedRef.current = true;
     const current = columnsRef.current;
+    const placement = settingsRef.current.commitPlacement;
     const colOneInput = isBlankHtml(current.colOne) ? "" : current.colOne;
     const colTwoInput = isBlankHtml(current.colTwo) ? "" : current.colTwo;
-    const combined = combineForInsert(colOneInput, colTwoInput);
+    const combined =
+      placement === "insert"
+        ? combineForInsert(colOneInput, colTwoInput)
+        : combineForAppend(colOneInput, colTwoInput);
     const next: ColumnsState = { colOne: "", colTwo: combined };
 
     columnsRef.current = next;
     setColumns(next);
     const result = writeColumns(next);
     updateStorageWarning(!result.ok);
-    void backupToIndexedDb(next, { snapshot: true, reason: "insert" });
-
-    colTwoRef.current?.scrollTo?.(0, 0);
-    focusColOne();
-  }, [focusColOne, updateStorageWarning]);
-
-  const appendCol = useCallback(() => {
-    hasUserEditedRef.current = true;
-    const current = columnsRef.current;
-    const colOneInput = isBlankHtml(current.colOne) ? "" : current.colOne;
-    const colTwoInput = isBlankHtml(current.colTwo) ? "" : current.colTwo;
-    const combined = combineForAppend(colOneInput, colTwoInput);
-    const next: ColumnsState = { colOne: "", colTwo: combined };
-
-    columnsRef.current = next;
-    setColumns(next);
-    const result = writeColumns(next);
-    updateStorageWarning(!result.ok);
-    void backupToIndexedDb(next, { snapshot: true, reason: "append" });
+    void backupToIndexedDb(next, { snapshot: true, reason: placement });
 
     if (colTwoRef.current) {
-      colTwoRef.current.scrollTo?.(0, colTwoRef.current.scrollHeight + 1000);
+      if (placement === "insert") {
+        colTwoRef.current.scrollTo?.(0, 0);
+      } else {
+        colTwoRef.current.scrollTo?.(0, colTwoRef.current.scrollHeight + 1000);
+      }
     }
     focusColOne();
   }, [focusColOne, updateStorageWarning]);
@@ -183,6 +193,16 @@ export default function App() {
     focusColOne();
   }, [focusColOne]);
 
+  const toggleShortcutsDialog = useCallback(() => {
+    setActiveDialog((prev) => {
+      if (prev === "shortcuts") {
+        focusColOne();
+        return null;
+      }
+      return "shortcuts";
+    });
+  }, [focusColOne]);
+
   // Reliable keyboard shortcuts accepting both Cmd (metaKey) and Ctrl (ctrlKey).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -190,22 +210,22 @@ export default function App() {
         return;
       }
 
+      if (event.key === "/") {
+        event.preventDefault();
+        toggleShortcutsDialog();
+        return;
+      }
+
+      if (activeDialogRef.current !== null) return;
+
       switch (event.key) {
         case "Enter":
           event.preventDefault();
-          insertCol();
+          commitCol();
           break;
         case "\\":
           event.preventDefault();
           toggleFullScreen();
-          break;
-        case "/":
-          event.preventDefault();
-          displayShortcuts();
-          break;
-        case "'":
-          event.preventDefault();
-          appendCol();
           break;
         default:
           break;
@@ -216,22 +236,18 @@ export default function App() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [appendCol, displayShortcuts, insertCol, toggleFullScreen]);
+  }, [commitCol, toggleFullScreen, toggleShortcutsDialog]);
 
   const colOneEmpty = isBlankHtml(columns.colOne);
+  const commitLabel =
+    settings.commitPlacement === "insert" ? "Insert" : "Append";
 
   return (
     <div className="flex flex-col h-dvh print:h-auto print:overflow-visible">
       <div className="order-2 sm:order-1 shrink-0 w-full flex bg-gray-900 shadow-inner h-8 print:hidden">
         <div className="flex flex-1 justify-start h-full">
-          <Button hidden={!colOneEmpty} onClick={displayShortcuts}>
-            Shortcuts <Shortcut modifier={modifierLabel}>/</Shortcut>
-          </Button>
-          <Button hidden={colOneEmpty} onClick={insertCol}>
-            Insert <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
-          </Button>
-          <Button hidden={colOneEmpty} onClick={appendCol}>
-            Append <Shortcut modifier={modifierLabel}>&apos;</Shortcut>
+          <Button hidden={colOneEmpty} onClick={commitCol}>
+            {commitLabel} <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
           </Button>
         </div>
 
@@ -245,6 +261,10 @@ export default function App() {
         )}
 
         <div className="flex justify-end h-full">
+          <Button onClick={toggleShortcutsDialog}>
+            Shortcuts <Shortcut modifier={modifierLabel}>/</Shortcut>
+          </Button>
+          <Button onClick={() => setActiveDialog("settings")}>Settings</Button>
           <Button onClick={toggleFullScreen}>
             {fullScreen ? "Expand" : "Collapse"}{" "}
             <Shortcut modifier={modifierLabel}>\</Shortcut>
@@ -282,6 +302,20 @@ export default function App() {
           />
         </div>
       </div>
+
+      <SettingsDialog
+        open={activeDialog === "settings"}
+        settings={settings}
+        onChange={handleSettingsChange}
+        onClose={closeDialog}
+      />
+
+      <ShortcutsDialog
+        open={activeDialog === "shortcuts"}
+        modifierLabel={modifierLabel}
+        commitPlacement={settings.commitPlacement}
+        onClose={closeDialog}
+      />
     </div>
   );
 }

@@ -37,7 +37,7 @@ test.describe("Scraps E2E", () => {
     await expect(colTwo).toContainText("archive");
   });
 
-  test("keyboard shortcuts insert, append, collapse, and expand", async ({
+  test("commits reverse-chronologically by default and switches to chronological via Settings", async ({
     page,
   }) => {
     await page.goto("/");
@@ -45,20 +45,41 @@ test.describe("Scraps E2E", () => {
     const colOne = page.getByLabel("Scratchpad");
     const colTwo = page.getByLabel("Notes");
 
+    // Default: Insert (reverse chronological).
     await colOne.click();
     await page.keyboard.type("first entry");
     await page.keyboard.press("Control+Enter");
-
-    await expect(colOne).toHaveText("");
     await expect(colTwo).toHaveText("first entry");
 
     await page.keyboard.type("second entry");
-    await page.keyboard.press("Control+'");
+    await page.keyboard.press("Meta+Enter");
+    await expect(colTwo).toContainText(
+      /second entry[\s\S]*---[\s\S]*first entry/,
+    );
 
-    await expect(colOne).toHaveText("");
-    await expect(colTwo).toContainText("first entry");
-    await expect(colTwo).toContainText("second entry");
+    // Switch to Append (chronological) in Settings dialog.
+    await page.getByRole("button", { name: /^settings$/i }).click();
+    const settingsDialog = page.getByRole("dialog", { name: /settings/i });
+    await expect(settingsDialog).toBeVisible();
+    await expect(settingsDialog).toContainText(/local storage only/i);
 
+    await page.getByLabel(/note order/i).selectOption("append");
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    // Reload to verify the setting persisted in localStorage.
+    await page.reload();
+    await colOne.click();
+    await page.keyboard.type("third entry");
+    await expect(page.getByRole("button", { name: /append/i })).toBeVisible();
+    await page.keyboard.press("Meta+Enter");
+
+    const notesText = await colTwo.innerText();
+    expect(notesText.indexOf("first entry")).toBeLessThan(
+      notesText.indexOf("third entry"),
+    );
+
+    // Collapse / expand shortcut.
     await page.keyboard.press("Control+\\");
     await expect(colTwo).toBeHidden();
     await expect(page.getByRole("button", { name: /expand/i })).toBeVisible();
@@ -66,13 +87,23 @@ test.describe("Scraps E2E", () => {
     await page.keyboard.press("Control+\\");
     await expect(colTwo).toBeVisible();
     await expect(page.getByRole("button", { name: /collapse/i })).toBeVisible();
+  });
 
-    // Also works with Meta (Cmd) modifier.
-    await colOne.click();
-    await page.keyboard.type("meta entry");
-    await page.keyboard.press("Meta+Enter");
+  test("opens Shortcuts in a dialog modal instead of inserting text", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const colOne = page.getByLabel("Scratchpad");
+    await page.keyboard.press("Control+/");
+
+    const dialog = page.getByRole("dialog", { name: /keyboard shortcuts/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(/insert note/i);
     await expect(colOne).toHaveText("");
-    await expect(colTwo).toContainText("meta entry");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 
   test("syncs edits across two open tabs in real time", async ({ context }) => {
@@ -98,7 +129,6 @@ test.describe("Scraps E2E", () => {
     await colOne.click();
     await page.keyboard.type("important scratch note");
 
-    // Wait until IndexedDB backup has recorded the note.
     await page.waitForFunction(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open("scraps-backup", 1);
@@ -132,7 +162,6 @@ test.describe("Scraps E2E", () => {
   }) => {
     await page.goto("/");
 
-    // Wait for the Service Worker to install, activate, and claim this page.
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -191,18 +220,16 @@ test.describe("Scraps E2E", () => {
     expect((await toolbar.boundingBox())?.height).toBe(32);
     expect((await firstBtn.boundingBox())?.height).toBe(32);
 
-    // Toolbar toggles Shortcuts vs Insert/Append visibility cleanly.
-    const shortcutsBtn = page.getByRole("button", { name: /shortcuts/i });
+    // Insert button only appears when colOne has text; Shortcuts and Settings are always visible.
     const insertBtn = page.getByRole("button", { name: /insert/i });
-    const appendBtn = page.getByRole("button", { name: /append/i });
-    await expect(shortcutsBtn).toBeVisible();
+    const shortcutsBtn = page.getByRole("button", { name: /shortcuts/i });
+    const settingsBtn = page.getByRole("button", { name: /^settings$/i });
     await expect(insertBtn).toBeHidden();
-    await expect(appendBtn).toBeHidden();
+    await expect(shortcutsBtn).toBeVisible();
+    await expect(settingsBtn).toBeVisible();
 
     await colOne.click();
     await page.keyboard.type("draft");
-    await expect(shortcutsBtn).toBeHidden();
     await expect(insertBtn).toBeVisible();
-    await expect(appendBtn).toBeVisible();
   });
 });

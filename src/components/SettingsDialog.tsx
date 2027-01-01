@@ -1,0 +1,81 @@
+import { useId } from "react";
+import type { CommitPlacement, ScrapsSettings } from "../lib/settings";
+import { Dialog } from "./Dialog";
+
+interface SettingsDialogProps {
+  open: boolean;
+  settings: ScrapsSettings;
+  onChange: (next: ScrapsSettings) => void;
+  onClose: () => void;
+}
+
+export function SettingsDialog({
+  open,
+  settings,
+  onChange,
+  onClose,
+}: SettingsDialogProps) {
+  const placementId = useId();
+  const placementDescId = useId();
+
+  return (
+    <Dialog
+      open={open}
+      title="Settings"
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      footer="All settings are saved to this browser's local storage only."
+    >
+      <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3.5">
+          <div className="min-w-0">
+            <label
+              htmlFor={placementId}
+              className="block text-[13px] font-medium leading-5 text-gray-900"
+            >
+              Note order
+            </label>
+            <p
+              id={placementDescId}
+              className="text-xs leading-4 text-gray-500 mt-0.5"
+            >
+              Choose where committed notes are added in the right pane
+            </p>
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              id={placementId}
+              aria-describedby={placementDescId}
+              value={settings.commitPlacement}
+              onChange={(event) => {
+                onChange({
+                  ...settings,
+                  commitPlacement: event.target.value as CommitPlacement,
+                });
+              }}
+              className="w-full sm:w-auto appearance-none rounded-md border border-gray-200 bg-white hover:bg-gray-50 pl-2.5 pr-7 py-1.5 text-xs font-medium text-gray-900 shadow-2xs cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+            >
+              <option value="insert">Insert (reverse chronological)</option>
+              <option value="append">Append (chronological)</option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500"
+            >
+              <path
+                d="M4.5 6.5L8 10l3.5-3.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

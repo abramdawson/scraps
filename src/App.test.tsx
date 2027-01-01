@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { SETTINGS_KEY } from "./lib/settings";
 import {
   _resetStorageStateForTests,
   backupToIndexedDb,
@@ -92,7 +93,6 @@ describe("Scraps App", () => {
     typeInPane(colOne, "from tab 1");
     expect(window.localStorage.getItem(COL_ONE_KEY)).toBe("from tab 1");
 
-    // Simulate another tab updating localStorage.
     window.localStorage.setItem(COL_ONE_KEY, "updated in tab 2");
     window.localStorage.setItem(COL_TWO_KEY, "archive from tab 2");
     fireEvent(
@@ -107,31 +107,31 @@ describe("Scraps App", () => {
     expect(colTwo.innerHTML).toBe("archive from tab 2");
   });
 
-  it("handles keyboard shortcuts without stuck Control modifier bug", () => {
+  it("defaults to insert (reverse chronological) without stuck Control modifier bug", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
     const colTwo = screen.getByLabelText("Notes");
 
     typeInPane(colOne, "first note");
 
-    // Simulate pressing Control and switching away (no keyup), then pressing plain Enter.
+    // Pressing Control without keyup then plain Enter must not trigger commit.
     fireEvent.keyDown(document, { key: "Control", ctrlKey: true });
     fireEvent.keyDown(document, { key: "Enter", ctrlKey: false });
     expect(colOne.innerHTML).toBe("first note");
     expect(colTwo.innerHTML).toBe("");
 
-    // Real Ctrl+Enter inserts colOne into colTwo cleanly (no 'null' artifact).
+    // Ctrl+Enter inserts first note cleanly (no 'null' artifact).
     fireEvent.keyDown(document, { key: "Enter", ctrlKey: true });
     expect(colOne.innerHTML).toBe("");
     expect(colTwo.innerHTML).toBe("first note");
 
-    // Real Ctrl+' appends colOne to bottom of colTwo.
+    // Second Ctrl+Enter prepends on top (reverse chronological).
     typeInPane(colOne, "second note");
-    fireEvent.keyDown(document, { key: "'", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "Enter", ctrlKey: true });
     expect(colOne.innerHTML).toBe("");
-    expect(colTwo.innerHTML).toBe("first note<br>second note");
+    expect(colTwo.innerHTML).toBe("second note<br><br>---<br><br>first note");
 
-    // Real Ctrl+\ toggles Collapse / Expand.
+    // Ctrl+\ toggles Collapse / Expand.
     expect(
       screen.getByRole("button", { name: /collapse/i }),
     ).toBeInTheDocument();
@@ -139,33 +139,68 @@ describe("Scraps App", () => {
     expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
   });
 
-  it("supports Cmd (metaKey) shortcuts and displays ⌘ on macOS", () => {
+  it("lets users switch to append (chronological) in Settings and persists to localStorage", () => {
+    render(<App />);
+    const colOne = screen.getByLabelText("Scratchpad");
+    const colTwo = screen.getByLabelText("Notes");
+
+    typeInPane(colOne, "first note");
+    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
+    expect(colTwo.innerHTML).toBe("first note");
+
+    // Open Settings dialog.
+    fireEvent.click(screen.getByRole("button", { name: /^settings$/i }));
+    const dialog = screen.getByRole("dialog", { name: /settings/i });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(/local storage only/i);
+
+    const select = screen.getByLabelText(/note order/i);
+    expect(select).toHaveValue("insert");
+
+    fireEvent.change(select, { target: { value: "append" } });
+    expect(select).toHaveValue("append");
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBe(
+      JSON.stringify({ commitPlacement: "append" }),
+    );
+
+    // Close dialog with Escape.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Now button reads Append and Cmd+Enter appends to the bottom.
+    typeInPane(colOne, "second note");
+    expect(screen.getByRole("button", { name: /append/i })).toBeVisible();
+    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
+    expect(colTwo.innerHTML).toBe("first note<br>second note");
+  });
+
+  it("opens Shortcuts in a dialog modal instead of inserting text, and shows ⌘ on macOS", () => {
     const platformSpy = vi
       .spyOn(navigator, "platform", "get")
       .mockReturnValue("MacIntel");
 
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
-    const colTwo = screen.getByLabelText("Notes");
 
     expect(
       screen.getByRole("button", { name: /shortcuts/i }),
     ).toHaveTextContent("⌘/");
 
-    typeInPane(colOne, "cmd note");
-    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
-    expect(colOne.innerHTML).toBe("");
-    expect(colTwo.innerHTML).toBe("cmd note");
-
-    typeInPane(colOne, "appended via cmd");
-    fireEvent.keyDown(document, { key: "'", metaKey: true });
-    expect(colTwo.innerHTML).toBe("cmd note<br>appended via cmd");
-
-    fireEvent.keyDown(document, { key: "\\", metaKey: true });
-    expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
-
     fireEvent.keyDown(document, { key: "/", metaKey: true });
-    expect(colOne.innerHTML).toContain("cmd enter");
+
+    const dialog = screen.getByRole("dialog", { name: /keyboard shortcuts/i });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(/insert note/i);
+    expect(colOne.innerHTML).toBe("");
+    expect(window.localStorage.getItem(COL_ONE_KEY)).toBeNull();
+
+    // Editor shortcuts are paused while a dialog is open.
+    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
+    expect(screen.getByLabelText("Notes").innerHTML).toBe("");
+
+    // Pressing Cmd+/ again closes the Shortcuts dialog.
+    fireEvent.keyDown(document, { key: "/", metaKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     platformSpy.mockRestore();
   });
@@ -186,17 +221,6 @@ describe("Scraps App", () => {
     );
     expect(colOne.innerHTML).toBe("unsavable note");
     spy.mockRestore();
-  });
-
-  it("displays shortcuts on Ctrl+/ without clobbering empty localStorage", () => {
-    render(<App />);
-    const colOne = screen.getByLabelText("Scratchpad");
-
-    fireEvent.keyDown(document, { key: "/", ctrlKey: true });
-
-    expect(colOne.innerHTML).toContain("Shortcuts");
-    expect(colOne.innerHTML).toContain("control enter");
-    expect(window.localStorage.getItem(COL_ONE_KEY)).toBeNull();
   });
 
   it("renders recovery fallback in ErrorBoundary without deleting saved notes", () => {
