@@ -144,4 +144,58 @@ test.describe("Scraps E2E", () => {
     await expect(page.getByLabel("Scratchpad")).toHaveText("works offline");
     await context.setOffline(false);
   });
+
+  test("preserves focused white vs unfocused tinted column styling and toolbar layout", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const grid = page.locator(".grid");
+    const colOne = page.getByLabel("Scratchpad");
+    const colTwo = page.getByLabel("Notes");
+    const toolbar = page.locator(".bg-gray-900");
+    const firstBtn = toolbar.locator("button:visible").first();
+
+    // Unfocused background tint on the grid container (#e2e8f0 at 25% alpha).
+    await expect(grid).toHaveCSS(
+      "background-color",
+      "rgba(226, 232, 240, 0.25)",
+    );
+
+    // Focused colOne is pure white; unfocused colTwo stays transparent over the tinted grid.
+    await colOne.focus();
+    await expect(colOne).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(colTwo).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    // Focusing colTwo swaps the white background cleanly.
+    await colTwo.focus();
+    await expect(colTwo).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(colOne).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    // Center divider is 1px #cbd5e0 on colTwo's wrapper.
+    await expect(colTwo.locator("..")).toHaveCSS(
+      "border-left-color",
+      "rgb(203, 213, 224)",
+    );
+    await expect(colTwo.locator("..")).toHaveCSS("border-left-width", "1px");
+
+    // Toolbar is #1a202c, 32px tall, with full-height buttons.
+    await expect(toolbar).toHaveCSS("background-color", "rgb(26, 32, 44)");
+    expect((await toolbar.boundingBox())?.height).toBe(32);
+    expect((await firstBtn.boundingBox())?.height).toBe(32);
+
+    // Toolbar toggles Shortcuts vs Insert/Append visibility cleanly.
+    const shortcutsBtn = page.getByRole("button", { name: /shortcuts/i });
+    const insertBtn = page.getByRole("button", { name: /insert/i });
+    const appendBtn = page.getByRole("button", { name: /append/i });
+    await expect(shortcutsBtn).toBeVisible();
+    await expect(insertBtn).toBeHidden();
+    await expect(appendBtn).toBeHidden();
+
+    await colOne.click();
+    await page.keyboard.type("draft");
+    await expect(shortcutsBtn).toBeHidden();
+    await expect(insertBtn).toBeVisible();
+    await expect(appendBtn).toBeVisible();
+  });
 });

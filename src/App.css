@@ -1,7 +1,1 @@
-[contenteditable="true"] {
-  background: transparent;
-}
-
-[contenteditable="true"]:focus {
-  outline: none;
-}
+/* App-specific styles live in Tailwind utilities; keep empty module for future overrides. */

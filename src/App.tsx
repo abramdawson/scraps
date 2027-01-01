@@ -214,8 +214,8 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-dvh print:h-auto print:overflow-visible">
-      <div className="order-2 sm:order-1 shrink-0 w-full flex items-center bg-gray-900 shadow-inner h-8 print:hidden">
-        <div className="flex-1 flex justify-start">
+      <div className="order-2 sm:order-1 shrink-0 w-full flex bg-gray-900 shadow-inner h-8 print:hidden">
+        <div className="flex flex-1 justify-start h-full">
           <Button hidden={!colOneEmpty} onClick={displayShortcuts}>
             Shortcuts <Shortcut>/</Shortcut>
           </Button>
@@ -230,13 +230,13 @@ export default function App() {
         {storageWarning && (
           <div
             role="status"
-            className="text-xs font-mono text-amber-300 px-2 truncate"
+            className="flex items-center text-xs font-mono text-amber-300 px-2 truncate"
           >
             Storage unavailable — notes may not save
           </div>
         )}
 
-        <div className="flex-1 flex justify-end">
+        <div className="flex justify-end h-full">
           <Button onClick={toggleFullScreen}>
             {fullScreen ? "Expand" : "Collapse"} <Shortcut>\</Shortcut>
           </Button>
@@ -246,7 +246,7 @@ export default function App() {
       <div
         className={`order-1 sm:order-2 flex-1 min-h-0 grid ${
           fullScreen ? "grid-cols-1" : "grid-cols-2"
-        } bg-gray-300/25 divide-x divide-gray-400 print:h-auto print:overflow-visible`}
+        } bg-[rgba(226,232,240,0.25)] print:h-auto print:overflow-visible`}
       >
         <div className="min-h-0 h-full text-black print:h-auto print:overflow-visible">
           <EditorPane
@@ -255,11 +255,11 @@ export default function App() {
             paneRef={colOneRef}
             html={columns.colOne}
             onChange={handleColOneChange}
-            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print:h-auto print:overflow-visible"
+            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal font-mono outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
           />
         </div>
         <div
-          className={`min-h-0 h-full text-black print:h-auto print:overflow-visible ${
+          className={`min-h-0 h-full text-black border-l border-gray-400 print:h-auto print:overflow-visible ${
             fullScreen ? "hidden" : ""
           }`}
         >
@@ -269,7 +269,7 @@ export default function App() {
             paneRef={colTwoRef}
             html={columns.colTwo}
             onChange={handleColTwoChange}
-            className="h-full overflow-y-auto focus:bg-white text-sm font-mono outline-none px-4 py-4 print:h-auto print:overflow-visible"
+            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal font-mono outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
           />
         </div>
       </div>
