@@ -1,12 +1,1 @@
-div[contenteditable="true"] {
-  background: transparent;
-}
-div[contenteditable="true"]:focus {
-  outline: none;
-}
-
-@media print {
-  .noprint {
-    visibility: hidden;
-  }
-}
+/* App-specific styles live in Tailwind utilities; keep empty module for future overrides. */
