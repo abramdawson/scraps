@@ -51,18 +51,26 @@ describe("storage helpers", () => {
     expect(readInitialColumns().localStorageMissing).toBe(false);
   });
 
-  it("combines columns cleanly without introducing 'null'", () => {
-    expect(combineForInsert("new", "")).toBe("new");
-    expect(combineForInsert("new", "old")).toBe(
+  it("combines columns cleanly with or without horizontal breaks and never produces 'null'", () => {
+    expect(combineForInsert("new", "", true)).toBe("new");
+    expect(combineForInsert("new", "old", true)).toBe(
       "new<br/><br/>---<br/><br/>old",
     );
-    expect(combineForInsert("", "old")).toBe("---<br/><br/>old");
-    expect(combineForInsert("", "")).toBe("---");
+    expect(combineForInsert("", "old", true)).toBe("---<br/><br/>old");
+    expect(combineForInsert("", "", true)).toBe("---");
 
-    expect(combineForAppend("new", "")).toBe("new");
-    expect(combineForAppend("new", "old")).toBe("old<br/>new");
-    expect(combineForAppend("", "old")).toBe("old<br/><br/>---");
-    expect(combineForAppend("", "")).toBe("---");
+    expect(combineForInsert("new", "old", false)).toBe("new<br/>old");
+    expect(combineForInsert("", "old", false)).toBe("old");
+
+    expect(combineForAppend("new", "", true)).toBe("new");
+    expect(combineForAppend("new", "old", true)).toBe(
+      "old<br/><br/>---<br/><br/>new",
+    );
+    expect(combineForAppend("", "old", true)).toBe("old<br/><br/>---");
+    expect(combineForAppend("", "", true)).toBe("---");
+
+    expect(combineForAppend("new", "old", false)).toBe("old<br/>new");
+    expect(combineForAppend("", "old", false)).toBe("old");
   });
 
   it("handles localStorage quota errors safely without throwing", () => {

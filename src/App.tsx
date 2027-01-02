@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "./App.css";
 import { Button, Shortcut } from "./components/Atoms";
 import { EditorPane } from "./components/EditorPane";
+import { type KeyToken, PopoutIcon } from "./components/KeyGlyph";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { isMacPlatform } from "./lib/platform";
+import { isPopoutUrl, openScratchpadPopout } from "./lib/popout";
 import { isBlankHtml } from "./lib/sanitize";
 import {
   getFontFamily,
+  getFontSize,
   readSettings,
   type ScrapsSettings,
   subscribeToExternalSettings,
@@ -33,7 +37,8 @@ type ActiveDialog = "settings" | "shortcuts" | null;
 export default function App() {
   const [initial] = useState(() => readInitialColumns());
   const [isMac] = useState(() => isMacPlatform());
-  const modifierLabel = isMac ? "⌘" : "ctrl";
+  const [isPopout] = useState(() => isPopoutUrl());
+  const modifierToken: KeyToken = isMac ? "cmd" : "ctrl";
 
   const [columns, setColumns] = useState<ColumnsState>(() => ({
     colOne: initial.colOne,
@@ -45,6 +50,8 @@ export default function App() {
   const [fullScreen, setFullScreen] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [storageWarning, setStorageWarning] = useState(false);
+  const [pipWindow, setPipWindow] = useState<Window | null>(null);
+  const [pipMount, setPipMount] = useState<HTMLDivElement | null>(null);
 
   const columnsRef = useRef<ColumnsState>(columns);
   const settingsRef = useRef<ScrapsSettings>(settings);
@@ -53,6 +60,7 @@ export default function App() {
   const hasUserEditedRef = useRef(false);
   const colOneRef = useRef<HTMLDivElement | null>(null);
   const colTwoRef = useRef<HTMLDivElement | null>(null);
+  const pipColOneRef = useRef<HTMLDivElement | null>(null);
 
   activeDialogRef.current = activeDialog;
 
@@ -161,33 +169,46 @@ export default function App() {
     [updateStorageWarning],
   );
 
-  const commitCol = useCallback(() => {
-    hasUserEditedRef.current = true;
-    const current = columnsRef.current;
-    const placement = settingsRef.current.commitPlacement;
-    const colOneInput = isBlankHtml(current.colOne) ? "" : current.colOne;
-    const colTwoInput = isBlankHtml(current.colTwo) ? "" : current.colTwo;
-    const combined =
-      placement === "insert"
-        ? combineForInsert(colOneInput, colTwoInput)
-        : combineForAppend(colOneInput, colTwoInput);
-    const next: ColumnsState = { colOne: "", colTwo: combined };
+  const commitCol = useCallback(
+    (targetFocus: "main" | "pip" = "main") => {
+      hasUserEditedRef.current = true;
+      const current = columnsRef.current;
+      const { commitPlacement, includeHorizontalBreak } = settingsRef.current;
+      const colOneInput = isBlankHtml(current.colOne) ? "" : current.colOne;
+      const colTwoInput = isBlankHtml(current.colTwo) ? "" : current.colTwo;
+      const combined =
+        commitPlacement === "insert"
+          ? combineForInsert(colOneInput, colTwoInput, includeHorizontalBreak)
+          : combineForAppend(colOneInput, colTwoInput, includeHorizontalBreak);
+      const next: ColumnsState = { colOne: "", colTwo: combined };
 
-    columnsRef.current = next;
-    setColumns(next);
-    const result = writeColumns(next);
-    updateStorageWarning(!result.ok);
-    void backupToIndexedDb(next, { snapshot: true, reason: placement });
+      columnsRef.current = next;
+      setColumns(next);
+      const result = writeColumns(next);
+      updateStorageWarning(!result.ok);
+      void backupToIndexedDb(next, {
+        snapshot: true,
+        reason: commitPlacement,
+      });
 
-    if (colTwoRef.current) {
-      if (placement === "insert") {
-        colTwoRef.current.scrollTo?.(0, 0);
-      } else {
-        colTwoRef.current.scrollTo?.(0, colTwoRef.current.scrollHeight + 1000);
+      if (colTwoRef.current) {
+        if (commitPlacement === "insert") {
+          colTwoRef.current.scrollTo?.(0, 0);
+        } else {
+          colTwoRef.current.scrollTo?.(
+            0,
+            colTwoRef.current.scrollHeight + 1000,
+          );
+        }
       }
-    }
-    focusColOne();
-  }, [focusColOne, updateStorageWarning]);
+      if (targetFocus === "pip") {
+        pipColOneRef.current?.focus();
+      } else {
+        focusColOne();
+      }
+    },
+    [focusColOne, updateStorageWarning],
+  );
 
   const toggleFullScreen = useCallback(() => {
     setFullScreen((prev) => !prev);
@@ -214,6 +235,61 @@ export default function App() {
     });
   }, [focusColOne]);
 
+  const handlePopout = useCallback(() => {
+    if (isPopout) return;
+
+    void openScratchpadPopout({
+      alwaysOnTop: settingsRef.current.popoutAlwaysOnTop,
+    }).then((result) => {
+      if (result.kind !== "pip") return;
+
+      const win = result.window;
+      let mount = win.document.getElementById(
+        "scraps-pip-root",
+      ) as HTMLDivElement | null;
+      if (!mount) {
+        win.document.body.className = "m-0 bg-white";
+        mount = win.document.createElement("div");
+        mount.id = "scraps-pip-root";
+        win.document.body.appendChild(mount);
+      }
+
+      setPipWindow(win);
+      setPipMount(mount);
+    });
+  }, [isPopout]);
+
+  // Wire lifecycle and keyboard shortcuts inside an active Document PiP window.
+  useEffect(() => {
+    if (!pipWindow) return;
+
+    pipColOneRef.current?.focus();
+
+    const handlePageHide = () => {
+      setPipWindow(null);
+      setPipMount(null);
+      focusColOne();
+    };
+
+    const handlePipKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitCol("pip");
+      }
+    };
+
+    pipWindow.addEventListener("pagehide", handlePageHide);
+    pipWindow.document.addEventListener("keydown", handlePipKeyDown);
+
+    return () => {
+      pipWindow.removeEventListener("pagehide", handlePageHide);
+      pipWindow.document.removeEventListener("keydown", handlePipKeyDown);
+    };
+  }, [commitCol, focusColOne, pipWindow]);
+
   // Reliable keyboard shortcuts accepting both Cmd (metaKey) and Ctrl (ctrlKey).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -227,6 +303,17 @@ export default function App() {
       ) {
         event.preventDefault();
         toggleSettingsDialog();
+        return;
+      }
+
+      if (
+        event.shiftKey &&
+        !isPopout &&
+        activeDialogRef.current === null &&
+        (event.code === "Backslash" || event.key === "|" || event.key === "\\")
+      ) {
+        event.preventDefault();
+        handlePopout();
         return;
       }
 
@@ -246,8 +333,10 @@ export default function App() {
           commitCol();
           break;
         case "\\":
-          event.preventDefault();
-          toggleFullScreen();
+          if (!isPopout) {
+            event.preventDefault();
+            toggleFullScreen();
+          }
           break;
         default:
           break;
@@ -260,20 +349,26 @@ export default function App() {
     };
   }, [
     commitCol,
+    handlePopout,
+    isPopout,
     toggleFullScreen,
     toggleSettingsDialog,
     toggleShortcutsDialog,
   ]);
 
   const colOneEmpty = isBlankHtml(columns.colOne);
-  const editorFontStyle = { fontFamily: getFontFamily(settings.font) };
+  const singlePane = isPopout || fullScreen;
+  const editorStyle = {
+    fontFamily: getFontFamily(settings.font),
+    fontSize: getFontSize(settings.fontSize),
+  };
 
   return (
     <div className="flex flex-col h-dvh print:h-auto print:overflow-visible">
       <div className="order-2 sm:order-1 shrink-0 w-full flex bg-gray-900 shadow-inner h-8 print:hidden">
         <div className="flex flex-1 justify-start h-full">
-          <Button hidden={colOneEmpty} onClick={commitCol}>
-            Insert <Shortcut modifier={modifierLabel}>&#x21b2;</Shortcut>
+          <Button hidden={colOneEmpty} onClick={() => commitCol()}>
+            Insert <Shortcut keys={[modifierToken, "enter"]} />
           </Button>
         </div>
 
@@ -288,49 +383,67 @@ export default function App() {
 
         <div className="flex justify-end h-full">
           <Button onClick={toggleShortcutsDialog}>
-            Shortcuts <Shortcut modifier={modifierLabel}>/</Shortcut>
+            Shortcuts <Shortcut keys={[modifierToken, "slash"]} />
           </Button>
           <Button onClick={toggleSettingsDialog}>
-            Settings <Shortcut modifier={modifierLabel}>⇧,</Shortcut>
+            Settings <Shortcut keys={[modifierToken, "shift", "comma"]} />
           </Button>
-          <Button onClick={toggleFullScreen}>
-            {fullScreen ? "Expand" : "Collapse"}{" "}
-            <Shortcut modifier={modifierLabel}>\</Shortcut>
-          </Button>
+          {!isPopout && (
+            <Button onClick={toggleFullScreen}>
+              {fullScreen ? "Expand" : "Collapse"}{" "}
+              <Shortcut keys={[modifierToken, "backslash"]} />
+            </Button>
+          )}
         </div>
       </div>
 
       <div
         className={`order-1 sm:order-2 flex-1 min-h-0 grid ${
-          fullScreen ? "grid-cols-1" : "grid-cols-2"
+          singlePane ? "grid-cols-1" : "grid-cols-2"
         } bg-[rgba(226,232,240,0.25)] print:h-auto print:overflow-visible`}
       >
-        <div className="min-h-0 h-full text-black print:h-auto print:overflow-visible">
+        <div className="min-h-0 h-full relative text-black print:h-auto print:overflow-visible">
           <EditorPane
             id="colOne"
             ariaLabel="Scratchpad"
             paneRef={colOneRef}
             html={columns.colOne}
             onChange={handleColOneChange}
-            style={editorFontStyle}
-            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
+            style={editorStyle}
+            className="h-full overflow-y-auto bg-transparent focus:bg-white leading-normal outline-none px-4 pt-4 pb-14 print:h-auto print:overflow-visible"
           />
+          {!isPopout && (
+            <button
+              type="button"
+              onClick={handlePopout}
+              className="absolute bottom-3 right-3 z-10 inline-flex items-center rounded-md border border-gray-200 bg-white/90 px-2.5 py-1 text-xs font-medium text-gray-600 shadow-2xs hover:bg-gray-100 hover:text-gray-900 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 print:hidden"
+            >
+              <PopoutIcon className="h-3 w-3 mr-1.5" />
+              <span>Pop out</span>
+              <Shortcut
+                variant="light"
+                keys={[modifierToken, "shift", "backslash"]}
+              />
+            </button>
+          )}
         </div>
-        <div
-          className={`min-h-0 h-full text-black border-l border-gray-400 print:h-auto print:overflow-visible ${
-            fullScreen ? "hidden" : ""
-          }`}
-        >
-          <EditorPane
-            id="colTwo"
-            ariaLabel="Notes"
-            paneRef={colTwoRef}
-            html={columns.colTwo}
-            onChange={handleColTwoChange}
-            style={editorFontStyle}
-            className="h-full overflow-y-auto bg-transparent focus:bg-white text-sm leading-normal outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
-          />
-        </div>
+        {!isPopout && (
+          <div
+            className={`min-h-0 h-full text-black border-l border-gray-400 print:h-auto print:overflow-visible ${
+              fullScreen ? "hidden" : ""
+            }`}
+          >
+            <EditorPane
+              id="colTwo"
+              ariaLabel="Notes"
+              paneRef={colTwoRef}
+              html={columns.colTwo}
+              onChange={handleColTwoChange}
+              style={editorStyle}
+              className="h-full overflow-y-auto bg-transparent focus:bg-white leading-normal outline-none px-4 pt-4 pb-12 print:h-auto print:overflow-visible"
+            />
+          </div>
+        )}
       </div>
 
       <SettingsDialog
@@ -342,10 +455,40 @@ export default function App() {
 
       <ShortcutsDialog
         open={activeDialog === "shortcuts"}
-        modifierLabel={modifierLabel}
+        modifierToken={modifierToken}
         commitPlacement={settings.commitPlacement}
         onClose={closeDialog}
       />
+
+      {pipMount &&
+        createPortal(
+          <div className="flex flex-col h-dvh bg-white text-black">
+            <div className="shrink-0 w-full flex items-center justify-between bg-gray-900 shadow-inner h-8">
+              <div className="flex items-center h-full">
+                <Button hidden={colOneEmpty} onClick={() => commitCol("pip")}>
+                  Insert <Shortcut keys={[modifierToken, "enter"]} />
+                </Button>
+              </div>
+              <div className="flex items-center h-full">
+                <Button onClick={() => pipWindow?.close()}>
+                  Return to tab
+                </Button>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0">
+              <EditorPane
+                id="pipColOne"
+                ariaLabel="Popped out scratchpad"
+                paneRef={pipColOneRef}
+                html={columns.colOne}
+                onChange={handleColOneChange}
+                style={editorStyle}
+                className="h-full overflow-y-auto bg-white leading-normal outline-none px-4 pt-4 pb-12"
+              />
+            </div>
+          </div>,
+          pipMount,
+        )}
     </div>
   );
 }

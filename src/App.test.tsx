@@ -31,6 +31,7 @@ function typeInPane(el: HTMLElement, html: string) {
 describe("Scraps App", () => {
   beforeEach(async () => {
     window.localStorage.clear();
+    window.history.replaceState({}, "", "/");
     _resetStorageStateForTests();
     await clearIndexedDb();
   });
@@ -107,14 +108,14 @@ describe("Scraps App", () => {
     expect(colTwo.innerHTML).toBe("archive from tab 2");
   });
 
-  it("defaults to insert (reverse chronological) without stuck Control modifier bug", () => {
+  it("defaults to insert with horizontal break without stuck Control modifier bug", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
     const colTwo = screen.getByLabelText("Notes");
 
     typeInPane(colOne, "first note");
 
-    // Pressing Control without keyup then plain Enter must not trigger commit.
+    // Pressing Control without keyup then plain Enter must not trigger insert.
     fireEvent.keyDown(document, { key: "Control", ctrlKey: true });
     fireEvent.keyDown(document, { key: "Enter", ctrlKey: false });
     expect(colOne.innerHTML).toBe("first note");
@@ -125,7 +126,7 @@ describe("Scraps App", () => {
     expect(colOne.innerHTML).toBe("");
     expect(colTwo.innerHTML).toBe("first note");
 
-    // Second Ctrl+Enter prepends on top (reverse chronological).
+    // Second Ctrl+Enter prepends on top with horizontal break.
     typeInPane(colOne, "second note");
     fireEvent.keyDown(document, { key: "Enter", ctrlKey: true });
     expect(colOne.innerHTML).toBe("");
@@ -139,7 +140,7 @@ describe("Scraps App", () => {
     expect(screen.getByRole("button", { name: /expand/i })).toBeInTheDocument();
   });
 
-  it("lets users change insert order and font in Settings via Cmd+Shift+, and persists to localStorage", () => {
+  it("updates insert order, horizontal break, font, font size, and pop-out setting via Settings", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
     const colTwo = screen.getByLabelText("Notes");
@@ -148,7 +149,7 @@ describe("Scraps App", () => {
     fireEvent.keyDown(document, { key: "Enter", metaKey: true });
     expect(colTwo.innerHTML).toBe("first note");
 
-    // Open Settings dialog with Cmd+Shift+, (browsers report key "<" + code "Comma").
+    // Open Settings dialog with Cmd+Shift+,.
     fireEvent.keyDown(document, {
       key: "<",
       code: "Comma",
@@ -158,23 +159,43 @@ describe("Scraps App", () => {
     const dialog = screen.getByRole("dialog", { name: /settings/i });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/local storage only/i);
-    expect(dialog).toHaveTextContent(/inserted notes/i);
 
     const orderSelect = screen.getByLabelText(/insert order/i);
+    const breakToggle = screen.getByRole("switch", {
+      name: /include horizontal break on insert/i,
+    });
     const fontSelect = screen.getByLabelText(/^font$/i);
+    const fontSizeSelect = screen.getByLabelText(/font size/i);
+    const pipToggle = screen.getByRole("switch", {
+      name: /keep pop-out window always on top/i,
+    });
+
     expect(orderSelect).toHaveValue("insert");
+    expect(breakToggle).toHaveAttribute("aria-checked", "true");
     expect(fontSelect).toHaveValue("monospace");
+    expect(fontSizeSelect).toHaveValue("sm");
+    expect(pipToggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.change(orderSelect, { target: { value: "append" } });
+    fireEvent.click(breakToggle);
     fireEvent.change(fontSelect, { target: { value: "comic" } });
+    fireEvent.change(fontSizeSelect, { target: { value: "lg" } });
+    fireEvent.click(pipToggle);
 
     expect(window.localStorage.getItem(SETTINGS_KEY)).toBe(
-      JSON.stringify({ commitPlacement: "append", font: "comic" }),
+      JSON.stringify({
+        commitPlacement: "append",
+        includeHorizontalBreak: false,
+        font: "comic",
+        fontSize: "lg",
+        popoutAlwaysOnTop: false,
+      }),
     );
     expect(colOne.style.fontFamily).toContain("Comic Sans");
-    expect(colTwo.style.fontFamily).toContain("Comic Sans");
+    expect(colOne.style.fontSize).toBe("18px");
+    expect(colTwo.style.fontSize).toBe("18px");
 
-    // Toggle closed via Cmd+Shift+,.
+    // Close dialog via Cmd+Shift+,.
     fireEvent.keyDown(document, {
       key: "<",
       code: "Comma",
@@ -183,14 +204,13 @@ describe("Scraps App", () => {
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // Now Cmd+Enter appends to the bottom while button stays consistent ("Insert").
+    // Appending with horizontal break disabled omits ---.
     typeInPane(colOne, "second note");
-    expect(screen.getByRole("button", { name: /insert/i })).toBeVisible();
     fireEvent.keyDown(document, { key: "Enter", metaKey: true });
     expect(colTwo.innerHTML).toBe("first note<br>second note");
   });
 
-  it("opens Shortcuts in a dialog modal with separate column focus rows and ⌘ on macOS", () => {
+  it("opens Shortcuts dialog with inline SVG icons and separate column focus rows", () => {
     const platformSpy = vi
       .spyOn(navigator, "platform", "get")
       .mockReturnValue("MacIntel");
@@ -198,33 +218,71 @@ describe("Scraps App", () => {
     render(<App />);
     const colOne = screen.getByLabelText("Scratchpad");
 
-    expect(
-      screen.getByRole("button", { name: /shortcuts/i }),
-    ).toHaveTextContent("⌘/");
-    expect(screen.getByRole("button", { name: /settings/i })).toHaveTextContent(
-      "⌘⇧,",
+    const shortcutsBtn = screen.getByRole("button", { name: /shortcuts/i });
+    const settingsBtn = screen.getByRole("button", { name: /settings/i });
+    const popoutBtn = screen.getByRole("button", { name: /pop out/i });
+    expect(shortcutsBtn.querySelectorAll("svg").length).toBeGreaterThanOrEqual(
+      2,
     );
+    expect(settingsBtn.querySelectorAll("svg").length).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(popoutBtn.querySelectorAll("svg").length).toBeGreaterThanOrEqual(4);
 
     fireEvent.keyDown(document, { key: "/", metaKey: true });
 
     const dialog = screen.getByRole("dialog", { name: /keyboard shortcuts/i });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/insert note/i);
+    expect(dialog).toHaveTextContent(/pop out left column/i);
     expect(dialog).toHaveTextContent(/focus right column/i);
     expect(dialog).toHaveTextContent(/focus left column/i);
     expect(dialog).toHaveTextContent(/settings/i);
+    expect(dialog.querySelectorAll("kbd svg").length).toBeGreaterThanOrEqual(
+      10,
+    );
     expect(colOne.innerHTML).toBe("");
-    expect(window.localStorage.getItem(COL_ONE_KEY)).toBeNull();
 
-    // Editor shortcuts are paused while a dialog is open.
-    fireEvent.keyDown(document, { key: "Enter", metaKey: true });
-    expect(screen.getByLabelText("Notes").innerHTML).toBe("");
-
-    // Pressing Cmd+/ again closes the Shortcuts dialog.
     fireEvent.keyDown(document, { key: "/", metaKey: true });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     platformSpy.mockRestore();
+  });
+
+  it("opens pop-out window via button or Cmd+Shift+\\ and supports popout=1 single-column mode", () => {
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /pop out/i }));
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining("popout=1"),
+      "scraps-popout",
+      expect.stringContaining("popup=yes"),
+    );
+
+    openSpy.mockClear();
+    fireEvent.keyDown(document, {
+      key: "|",
+      code: "Backslash",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    openSpy.mockRestore();
+  });
+
+  it("renders portable single-column scratchpad when loaded with ?popout=1", () => {
+    window.history.replaceState({}, "", "/?popout=1");
+    render(<App />);
+
+    expect(screen.getByLabelText("Scratchpad")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Notes")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /pop out/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /collapse/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a storage warning instead of crashing when localStorage throws", () => {

@@ -57,7 +57,7 @@ test.describe("Scraps E2E", () => {
       /second entry[\s\S]*---[\s\S]*first entry/,
     );
 
-    // Open Settings via Cmd+Shift+, and switch insert order + font.
+    // Open Settings via Cmd+Shift+, and update insert order, horizontal break, font, and font size.
     await page.keyboard.press("Meta+Shift+Comma");
     const settingsDialog = page.getByRole("dialog", { name: /settings/i });
     await expect(settingsDialog).toBeVisible();
@@ -68,13 +68,18 @@ test.describe("Scraps E2E", () => {
     );
 
     await page.getByLabel(/insert order/i).selectOption("append");
+    await page
+      .getByRole("switch", { name: /include horizontal break on insert/i })
+      .click();
     await page.getByLabel(/^font$/i).selectOption("serif");
+    await page.getByLabel(/font size/i).selectOption("lg");
     await page.keyboard.press("Escape");
     await expect(settingsDialog).toBeHidden();
 
-    // Reload to verify both settings persisted in localStorage.
+    // Reload to verify all settings persisted in localStorage.
     await page.reload();
     await expect(colOne).toHaveCSS("font-family", /Georgia/);
+    await expect(colOne).toHaveCSS("font-size", "18px");
     await colOne.click();
     await page.keyboard.type("third entry");
     await expect(page.getByRole("button", { name: /insert/i })).toBeVisible();
@@ -84,6 +89,8 @@ test.describe("Scraps E2E", () => {
     expect(notesText.indexOf("first entry")).toBeLessThan(
       notesText.indexOf("third entry"),
     );
+    // Horizontal break was turned off, so third entry follows directly without a new ---.
+    expect(notesText.split("---").length - 1).toBe(1);
 
     // Collapse / expand shortcut.
     await page.keyboard.press("Control+\\");
@@ -106,6 +113,7 @@ test.describe("Scraps E2E", () => {
     const dialog = page.getByRole("dialog", { name: /keyboard shortcuts/i });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(/insert note/i);
+    await expect(dialog).toContainText(/pop out left column/i);
     await expect(dialog).toContainText(/focus right column/i);
     await expect(dialog).toContainText(/focus left column/i);
     await expect(dialog).toContainText(/settings/i);
@@ -113,6 +121,34 @@ test.describe("Scraps E2E", () => {
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+  });
+
+  test("pop-out button opens a synced popup window when always-on-top is off", async ({
+    context,
+    page,
+  }) => {
+    await page.goto("/");
+
+    // Disable always-on-top so Playwright reliably receives a standard popup page.
+    await page.getByRole("button", { name: /settings/i }).click();
+    await page
+      .getByRole("switch", { name: /keep pop-out window always on top/i })
+      .click();
+    await page.keyboard.press("Escape");
+
+    const [popup] = await Promise.all([
+      context.waitForEvent("page"),
+      page.getByRole("button", { name: /pop out/i }).click(),
+    ]);
+    await popup.waitForLoadState();
+
+    expect(popup.url()).toContain("popout=1");
+    await expect(popup.getByLabel("Scratchpad")).toBeVisible();
+    await expect(popup.getByLabel("Notes")).toHaveCount(0);
+
+    await popup.getByLabel("Scratchpad").click();
+    await popup.keyboard.type("typed in popout");
+    await expect(page.getByLabel("Scratchpad")).toHaveText("typed in popout");
   });
 
   test("syncs edits across two open tabs in real time", async ({ context }) => {
@@ -224,10 +260,25 @@ test.describe("Scraps E2E", () => {
     );
     await expect(colTwo.locator("..")).toHaveCSS("border-left-width", "1px");
 
-    // Toolbar is #1a202c, 32px tall, with full-height buttons.
+    // Toolbar is #1a202c, 32px tall, with full-height buttons and crisp SVG key icons.
     await expect(toolbar).toHaveCSS("background-color", "rgb(26, 32, 44)");
     expect((await toolbar.boundingBox())?.height).toBe(32);
     expect((await firstBtn.boundingBox())?.height).toBe(32);
+    expect(await toolbar.locator("svg").count()).toBeGreaterThanOrEqual(5);
+
+    // Pop out button is fixed in the bottom-right corner of Column 1.
+    const popoutBtn = page.getByRole("button", { name: /pop out/i });
+    await expect(popoutBtn).toBeVisible();
+    const colOneBox = await colOne.boundingBox();
+    const popoutBox = await popoutBtn.boundingBox();
+    expect(colOneBox).not.toBeNull();
+    expect(popoutBox).not.toBeNull();
+    if (colOneBox && popoutBox) {
+      expect(popoutBox.x + popoutBox.width).toBeLessThanOrEqual(
+        colOneBox.x + colOneBox.width,
+      );
+      expect(popoutBox.y).toBeGreaterThan(colOneBox.y + colOneBox.height - 80);
+    }
 
     // Insert button only appears when colOne has text; Shortcuts and Settings are always visible.
     const insertBtn = page.getByRole("button", { name: /insert/i });

@@ -1,15 +1,24 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { KeyGlyph, type KeyToken } from "./KeyGlyph";
 
 interface ShortcutProps {
-  modifier: string;
-  children: ReactNode;
+  keys: ReadonlyArray<KeyToken>;
+  variant?: "dark" | "light";
 }
 
-export function Shortcut({ modifier, children }: ShortcutProps) {
+export function Shortcut({ keys, variant = "dark" }: ShortcutProps) {
+  const tone =
+    variant === "dark"
+      ? "border-gray-700 bg-gray-800 text-white"
+      : "border-gray-200 bg-gray-50 text-gray-600";
+
   return (
-    <span className="hidden sm:inline font-mono ml-1 px-1 border border-gray-700 bg-gray-800 text-white rounded-sm leading-[14px]">
-      {modifier}
-      <span className="pl-1">{children}</span>
+    <span
+      className={`hidden sm:inline-flex items-center gap-1 ml-1.5 h-[18px] px-1.5 border rounded-sm leading-none ${tone}`}
+    >
+      {keys.map((token) => (
+        <KeyGlyph key={token} token={token} />
+      ))}
     </span>
   );
 }

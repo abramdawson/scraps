@@ -1,60 +1,70 @@
 import type { CommitPlacement } from "../lib/settings";
 import { Dialog } from "./Dialog";
+import { KeyGlyph, type KeyToken } from "./KeyGlyph";
 
 interface ShortcutsDialogProps {
   open: boolean;
-  modifierLabel: string;
+  modifierToken: KeyToken;
   commitPlacement: CommitPlacement;
   onClose: () => void;
 }
 
-function KeyCap({ children }: { children: string }) {
+function KeyCap({ token }: { token: KeyToken }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded border border-gray-200 bg-white font-mono text-[11px] font-medium text-gray-700 shadow-2xs">
-      {children}
+    <kbd className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded border border-gray-200 bg-white text-gray-700 shadow-2xs leading-none">
+      <KeyGlyph token={token} />
     </kbd>
   );
 }
 
 export function ShortcutsDialog({
   open,
-  modifierLabel,
+  modifierToken,
   commitPlacement,
   onClose,
 }: ShortcutsDialogProps) {
   const isInsert = commitPlacement === "insert";
-  const rows = [
+  const rows: ReadonlyArray<{
+    label: string;
+    description: string;
+    keys: ReadonlyArray<KeyToken>;
+  }> = [
     {
       label: "Insert note",
       description: isInsert
         ? "Insert scratchpad at the top of the right column"
         : "Insert scratchpad at the bottom of the right column",
-      keys: [modifierLabel, "↵"],
+      keys: [modifierToken, "enter"],
     },
     {
       label: "Expand / collapse",
       description: "Toggle single-column focus view",
-      keys: [modifierLabel, "\\"],
+      keys: [modifierToken, "backslash"],
+    },
+    {
+      label: "Pop out left column",
+      description: "Open scratchpad in a separate floating window",
+      keys: [modifierToken, "shift", "backslash"],
     },
     {
       label: "Focus right column",
       description: "Move cursor to the right column",
-      keys: ["Tab"],
+      keys: ["tab"],
     },
     {
       label: "Focus left column",
       description: "Move cursor to the left column",
-      keys: ["⇧", "Tab"],
+      keys: ["shift", "tab"],
     },
     {
       label: "Settings",
       description: "Open or close settings",
-      keys: [modifierLabel, "⇧", ","],
+      keys: [modifierToken, "shift", "comma"],
     },
     {
       label: "Keyboard shortcuts",
       description: "Open or close this dialog",
-      keys: [modifierLabel, "/"],
+      keys: [modifierToken, "slash"],
     },
   ];
 
@@ -80,8 +90,8 @@ export function ShortcutsDialog({
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              {row.keys.map((key) => (
-                <KeyCap key={key}>{key}</KeyCap>
+              {row.keys.map((token) => (
+                <KeyCap key={token} token={token} />
               ))}
             </div>
           </div>

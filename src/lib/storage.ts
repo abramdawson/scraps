@@ -77,24 +77,38 @@ export function writeColumns(columns: ColumnsState): WriteResult {
   return writeColumn(COL_TWO_KEY, columns.colTwo);
 }
 
-export function combineForInsert(colOne: string, colTwo: string): string {
+export function combineForInsert(
+  colOne: string,
+  colTwo: string,
+  includeHorizontalBreak = true,
+): string {
   if (colOne === "") {
+    if (!includeHorizontalBreak) return colTwo;
     return colTwo === "" ? "---" : `---<br/><br/>${colTwo}`;
   }
   if (colTwo === "") {
     return colOne;
   }
-  return `${colOne}<br/><br/>---<br/><br/>${colTwo}`;
+  return includeHorizontalBreak
+    ? `${colOne}<br/><br/>---<br/><br/>${colTwo}`
+    : `${colOne}<br/>${colTwo}`;
 }
 
-export function combineForAppend(colOne: string, colTwo: string): string {
+export function combineForAppend(
+  colOne: string,
+  colTwo: string,
+  includeHorizontalBreak = true,
+): string {
   if (colOne === "") {
+    if (!includeHorizontalBreak) return colTwo;
     return colTwo === "" ? "---" : `${colTwo}<br/><br/>---`;
   }
   if (colTwo === "") {
     return colOne;
   }
-  return `${colTwo}<br/>${colOne}`;
+  return includeHorizontalBreak
+    ? `${colTwo}<br/><br/>---<br/><br/>${colOne}`
+    : `${colTwo}<br/>${colOne}`;
 }
 
 /**

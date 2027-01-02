@@ -2,7 +2,9 @@ import { useId } from "react";
 import {
   type CommitPlacement,
   FONT_OPTIONS,
+  FONT_SIZE_OPTIONS,
   type FontPreference,
+  type FontSizePreference,
   type ScrapsSettings,
 } from "../lib/settings";
 import { Dialog } from "./Dialog";
@@ -33,6 +35,40 @@ function SelectChevron() {
   );
 }
 
+interface ToggleSwitchProps {
+  id: string;
+  checked: boolean;
+  describedBy: string;
+  onToggle: (checked: boolean) => void;
+}
+
+function ToggleSwitch({
+  id,
+  checked,
+  describedBy,
+  onToggle,
+}: ToggleSwitchProps) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-describedby={describedBy}
+      onClick={() => onToggle(!checked)}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-1 ${
+        checked ? "bg-indigo-500" : "bg-gray-200"
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+          checked ? "translate-x-[18px]" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
 const SELECT_CLASS =
   "w-full sm:w-auto appearance-none rounded-md border border-gray-200 bg-white hover:bg-gray-50 pl-2.5 pr-7 py-1.5 text-xs font-medium text-gray-900 shadow-2xs cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400";
 
@@ -44,8 +80,14 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const placementId = useId();
   const placementDescId = useId();
+  const breakId = useId();
+  const breakDescId = useId();
   const fontId = useId();
   const fontDescId = useId();
+  const fontSizeId = useId();
+  const fontSizeDescId = useId();
+  const pipId = useId();
+  const pipDescId = useId();
 
   return (
     <Dialog
@@ -92,6 +134,32 @@ export function SettingsDialog({
           </div>
         </div>
 
+        <div className="flex items-center justify-between gap-4 py-3.5">
+          <div className="min-w-0">
+            <label
+              htmlFor={breakId}
+              className="block text-[13px] font-medium leading-5 text-gray-900 cursor-pointer"
+            >
+              Include horizontal break on insert
+            </label>
+            <p
+              id={breakDescId}
+              className="text-xs leading-4 text-gray-500 mt-0.5"
+            >
+              Add a --- divider between notes inserted into the right column
+            </p>
+          </div>
+
+          <ToggleSwitch
+            id={breakId}
+            checked={settings.includeHorizontalBreak}
+            describedBy={breakDescId}
+            onToggle={(checked) =>
+              onChange({ ...settings, includeHorizontalBreak: checked })
+            }
+          />
+        </div>
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-3.5">
           <div className="min-w-0 sm:pr-4">
             <label
@@ -129,6 +197,71 @@ export function SettingsDialog({
             </select>
             <SelectChevron />
           </div>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-3.5">
+          <div className="min-w-0 sm:pr-4">
+            <label
+              htmlFor={fontSizeId}
+              className="block text-[13px] font-medium leading-5 text-gray-900"
+            >
+              Font size
+            </label>
+            <p
+              id={fontSizeDescId}
+              className="text-xs leading-4 text-gray-500 mt-0.5"
+            >
+              Text size used for notes
+            </p>
+          </div>
+
+          <div className="relative shrink-0">
+            <select
+              id={fontSizeId}
+              aria-describedby={fontSizeDescId}
+              value={settings.fontSize}
+              onChange={(event) => {
+                onChange({
+                  ...settings,
+                  fontSize: event.target.value as FontSizePreference,
+                });
+              }}
+              className={SELECT_CLASS}
+            >
+              {FONT_SIZE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <SelectChevron />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 py-3.5">
+          <div className="min-w-0">
+            <label
+              htmlFor={pipId}
+              className="block text-[13px] font-medium leading-5 text-gray-900 cursor-pointer"
+            >
+              Keep pop-out window always on top
+            </label>
+            <p
+              id={pipDescId}
+              className="text-xs leading-4 text-gray-500 mt-0.5"
+            >
+              Float popped-out scratchpad above other windows when supported
+            </p>
+          </div>
+
+          <ToggleSwitch
+            id={pipId}
+            checked={settings.popoutAlwaysOnTop}
+            describedBy={pipDescId}
+            onToggle={(checked) =>
+              onChange({ ...settings, popoutAlwaysOnTop: checked })
+            }
+          />
         </div>
       </div>
     </Dialog>
